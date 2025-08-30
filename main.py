@@ -12,7 +12,7 @@ from PyQt5.QtGui import QFont, QKeySequence
 class AITextEditor(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Neovim-like AI Text Editor")
+        self.setWindowTitle("Vulcan AI Text Editor")
         self.setGeometry(100, 100, 1400, 900)
 
         # Apply Gruvbox Dark theme colors (approximate)
@@ -20,7 +20,7 @@ class AITextEditor(QMainWindow):
             QMainWindow, QWidget {
                 background-color: #282828;
                 color: #ebdbb2;
-                font-family: 'Monospace', 'Fira Code', 'JetBrains Mono', 'Courier New';
+                font-family: 'Monospace', 'Fira Code', 'JetBrains Mono', 'Courier New';j
             }
             QTreeView {
                 background-color: #282828;
@@ -171,7 +171,6 @@ class AITextEditor(QMainWindow):
         if self.file_model.isDir(index):
             return
 
-        # Check if already open
         for i in range(self.tab_widget.count()):
             widget = self.tab_widget.widget(i)
             if hasattr(widget, 'file_path') and widget.file_path == file_path:
@@ -302,4 +301,4 @@ if __name__ == "__main__":
 
 
 
-print("Hello world")
+print("Hello prachi")
