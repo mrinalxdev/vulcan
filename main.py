@@ -3,11 +3,85 @@ import os
 import requests
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QSplitter, QTabWidget, QTreeView, QFileSystemModel,
-    QVBoxLayout, QWidget, QLabel, QLineEdit, QPushButton, QMenu, QAction,
+    QVBoxLayout, QWidget, QLineEdit, QPushButton, QMenu, QAction,
     QFileDialog, QMessageBox, QStatusBar, QShortcut, QTextEdit
 )
-from PyQt5.QtCore import QDir, Qt, QPoint
-from PyQt5.QtGui import QFont, QKeySequence
+from PyQt5.QtCore import QDir, Qt, QPoint, QRegExp
+from PyQt5.QtGui import QFont, QKeySequence, QSyntaxHighlighter, QTextCharFormat, QColor
+
+class SyntaxHighlighter(QSyntaxHighlighter):
+    def __init__(self, parent, language=""):
+        super().__init__(parent)
+        self.language = language.lower()
+        self.highlighting_rules = []
+
+        # Gruvbox Dark theme colors
+        self.keyword_format = QTextCharFormat()
+        self.keyword_format.setForeground(QColor("#fb4934"))  # Red-orange for keywords
+        self.string_format = QTextCharFormat()
+        self.string_format.setForeground(QColor("#b8bb26"))  # Yellow-green for strings
+        self.comment_format = QTextCharFormat()
+        self.comment_format.setForeground(QColor("#928374"))  # Gray for comments
+        self.number_format = QTextCharFormat()
+        self.number_format.setForeground(QColor("#d3869b"))  # Pink for numbers
+        self.function_format = QTextCharFormat()
+        self.function_format.setForeground(QColor("#8ec07c"))  # Green for functions
+
+        self.setup_rules()
+
+    def setup_rules(self):
+        self.highlighting_rules = []
+
+        # Common number pattern
+        number_pattern = QRegExp(r'\b[0-9]+(\.[0-9]+)?\b')
+        self.highlighting_rules.append((number_pattern, self.number_format))
+
+        if self.language == "python":
+            # Python keywords
+            keywords = r'\b(and|as|assert|break|class|continue|def|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b'
+            self.highlighting_rules.append((QRegExp(keywords), self.keyword_format))
+            # Strings
+            self.highlighting_rules.append((QRegExp(r'"[^"\\]*(\\.[^"\\]*)*"'), self.string_format))
+            self.highlighting_rules.append((QRegExp(r"'[^'\\]*(\\.[^'\\]*)*'"), self.string_format))
+            # Comments
+            self.highlighting_rules.append((QRegExp(r'#[^\n]*'), self.comment_format))
+            self.highlighting_rules.append((QRegExp(r'\bdef\s+[a-zA-Z_][a-zA-Z0-9_]*\s*\('), self.function_format))
+
+        elif self.language == "javascript":
+            keywords = r'\b(break|case|catch|class|const|continue|debugger|default|delete|do|else|export|extends|finally|for|function|if|import|in|instanceof|new|return|super|switch|this|throw|try|typeof|var|void|while|with|yield)\b'
+            self.highlighting_rules.append((QRegExp(keywords), self.keyword_format))
+
+            self.highlighting_rules.append((QRegExp(r'"[^"\\]*(\\.[^"\\]*)*"'), self.string_format))
+            self.highlighting_rules.append((QRegExp(r"'[^'\\]*(\\.[^'\\]*)*'"), self.string_format))
+            self.highlighting_rules.append((QRegExp(r'`[^`\\]*(\\.[^`\\]*)*`'), self.string_format))
+            self.highlighting_rules.append((QRegExp(r'//[^\n]*'), self.comment_format))
+            self.highlighting_rules.append((QRegExp(r'/\*.*?\*/', QRegExp.PatternOption.DotAll), self.comment_format))
+            self.highlighting_rules.append((QRegExp(r'\bfunction\s+[a-zA-Z_][a-zA-Z0-9_]*\s*\('), self.function_format))
+
+        elif self.language == "cpp":
+            keywords = r'\b(asm|auto|bool|break|case|catch|char|class|const|continue|default|delete|do|double|else|enum|explicit|export|extern|false|float|for|friend|goto|if|inline|int|long|mutable|namespace|new|private|protected|public|register|return|short|signed|sizeof|static|struct|switch|template|this|throw|true|try|typedef|typeid|typename|union|unsigned|using|virtual|void|volatile|while)\b'
+            self.highlighting_rules.append((QRegExp(keywords), self.keyword_format))
+            self.highlighting_rules.append((QRegExp(r'"[^"\\]*(\\.[^"\\]*)*"'), self.string_format))
+            self.highlighting_rules.append((QRegExp(r'//[^\n]*'), self.comment_format))
+            self.highlighting_rules.append((QRegExp(r'/\*.*?\*/', QRegExp.PatternOption.DotAll), self.comment_format))
+            self.highlighting_rules.append((QRegExp(r'\b[a-zA-Z_][a-zA-Z0-9_]*\s*\([^)]*\)\s*{'), self.function_format))
+
+        elif self.language == "html":
+            self.highlighting_rules.append((QRegExp(r'<[a-zA-Z][^>]*>'), self.keyword_format))
+            self.highlighting_rules.append((QRegExp(r'\b[a-zA-Z-]+(?=\s*=\s*["\'])'), self.function_format))
+            self.highlighting_rules.append((QRegExp(r'"[^"\\]*(\\.[^"\\]*)*"'), self.string_format))
+            self.highlighting_rules.append((QRegExp(r"'[^'\\]*(\\.[^'\\]*)*'"), self.string_format))
+
+            self.highlighting_rules.append((QRegExp(r'<!--[\s\S]*?-->'), self.comment_format))
+
+    def highlightBlock(self, text):
+        for pattern, format in self.highlighting_rules:
+            expression = QRegExp(pattern)
+            index = expression.indexIn(text)
+            while index >= 0:
+                length = expression.matchedLength()
+                self.setFormat(index, length, format)
+                index = expression.indexIn(text, index + length)
 
 class AITextEditor(QMainWindow):
     def __init__(self):
@@ -15,50 +89,72 @@ class AITextEditor(QMainWindow):
         self.setWindowTitle("Vulcan AI Text Editor")
         self.setGeometry(100, 100, 1400, 900)
 
-        # Apply Gruvbox Dark theme colors (approximate)
+        # Neovim-inspired Gruvbox Dark theme
         self.setStyleSheet("""
             QMainWindow, QWidget {
                 background-color: #282828;
                 color: #ebdbb2;
-                font-family: 'Monospace', 'Fira Code', 'JetBrains Mono', 'Courier New';j
+                font-family: 'Fira Code', 'JetBrains Mono', 'Courier New', monospace;
+                font-size: 12px;
             }
             QTreeView {
                 background-color: #282828;
                 color: #ebdbb2;
-                border: 1px solid #504945;
+                border: none;
+                padding: 2px;
+                font-size: 12px;
             }
             QTreeView::item:selected {
-                background-color: #504945;
+                background-color: #3c3836;
                 color: #ebdbb2;
             }
             QTextEdit, QLineEdit {
                 background-color: #1d2021;
                 color: #ebdbb2;
-                border: 1px solid #504945;
-                padding: 4px;
+                border: none;
+                padding: 2px;
+                font-family: 'Fira Code', monospace;
+                font-size: 12px;
+                line-height: 1.2;
             }
             QPushButton {
                 background-color: #458588;
                 color: #ebdbb2;
                 border: none;
-                padding: 6px;
-                border-radius: 4px;
+                padding: 4px;
+                border-radius: 2px;
+                font-size: 12px;
             }
             QPushButton:hover {
-                background-color: #4cb0aa;
+                background-color: #83a598;
             }
             QTabWidget::pane {
-                border: 1px solid #504945;
+                border: none;
+                background-color: #282828;
             }
             QTabBar::tab {
-                background-color: #3c3836;
-                color: #ebdbb2;
-                padding: 8px;
-                border: 1px solid #504945;
-                margin-right: 2px;
+                background-color: #282828;
+                color: #928374;
+                padding: 4px 8px;
+                border: none;
+                font-size: 12px;
             }
             QTabBar::tab:selected {
-                background-color: #504945;
+                background-color: #3c3836;
+                color: #ebdbb2;
+                border-bottom: 2px solid #fabd2f;
+            }
+            QTabBar::tab:!selected {
+                border-bottom: 1px solid #504945;
+            }
+            QStatusBar {
+                background-color: #3c3836;
+                color: #ebdbb2;
+                font-size: 12px;
+                padding: 2px;
+            }
+            QTextEdit {
+                border: 1px solid #504945;
             }
         """)
 
@@ -93,39 +189,33 @@ class AITextEditor(QMainWindow):
         self.tab_widget.tabCloseRequested.connect(self.close_tab)
         self.tab_widget.currentChanged.connect(self.update_status_bar)
         left_panel.addWidget(self.tab_widget)
-
-        # Add initial empty tab
         self.add_new_tab()
-
-        # Set sizes: file tree small, rest for editor
-        left_panel.setSizes([200, 600])
+        left_panel.setSizes([150, 650])
 
         # --- Right Panel: AI Chat ---
         chat_widget = QWidget()
         chat_layout = QVBoxLayout(chat_widget)
+        chat_layout.setContentsMargins(2, 2, 2, 2)
         main_splitter.addWidget(chat_widget)
 
         self.chat_display = QTextEdit()
         self.chat_display.setReadOnly(True)
-        self.chat_display.setFont(QFont("Fira Code", 10))
-        self.chat_display.setStyleSheet("background-color: #1d2021; color: #ebdbb2;")
+        self.chat_display.setFont(QFont("Fira Code", 12))
         chat_layout.addWidget(self.chat_display)
 
         # Input area
         chat_input_layout = QVBoxLayout()
         self.chat_input = QLineEdit()
         self.chat_input.setPlaceholderText("Ask AI (e.g., 'Fix this bug' or 'Write a function')...")
-        self.chat_input.setFont(QFont("Fira Code", 10))
+        self.chat_input.setFont(QFont("Fira Code", 12))
         self.chat_input.returnPressed.connect(self.send_message)
         chat_input_layout.addWidget(self.chat_input)
 
-        send_button = QPushButton("Send to AI")
+        send_button = QPushButton("Send")
         send_button.clicked.connect(self.send_message)
         chat_input_layout.addWidget(send_button)
         chat_layout.addLayout(chat_input_layout)
-
-        # Set splitter ratio: editor 70%, chat 30%
-        main_splitter.setSizes([900, 500])
+        main_splitter.setSizes([1000, 400])
 
         # --- Status Bar ---
         self.status_bar = QStatusBar()
@@ -142,17 +232,35 @@ class AITextEditor(QMainWindow):
         self.new_file_shortcut = QShortcut(QKeySequence("Ctrl+N"), self)
         self.new_file_shortcut.activated.connect(self.create_new_file_dialog)
 
-
     def add_new_tab(self, file_path=""):
         editor = QTextEdit()
-        editor.setFont(QFont("Fira Code", 11))
-        editor.setStyleSheet("background-color: #1d2021; color: #ebdbb2;")
+        editor.setFont(QFont("Fira Code", 12))
+        editor.setStyleSheet("background-color: #1d2021; color: #ebdbb2; border: 1px solid #504945;")
+        editor.setLineWrapMode(QTextEdit.NoWrap)
+
+        language = self.get_language_from_file(file_path)
+        editor.highlighter = SyntaxHighlighter(editor.document(), language)
+
         index = self.tab_widget.addTab(editor, "Untitled" if not file_path else os.path.basename(file_path))
         self.tab_widget.setCurrentIndex(index)
-
-
         editor.file_path = file_path
         return editor
+
+    def get_language_from_file(self, file_path):
+        if not file_path:
+            return ""
+        extension = os.path.splitext(file_path)[1].lower()
+        language_map = {
+            '.py': 'python',
+            '.js': 'javascript',
+            '.cpp': 'cpp',
+            '.c': 'cpp',
+            '.h': 'cpp',
+            '.hpp': 'cpp',
+            '.html': 'html',
+            '.htm': 'html'
+        }
+        return language_map.get(extension, "")
 
     def get_current_editor(self):
         tab = self.tab_widget.currentWidget()
@@ -162,7 +270,6 @@ class AITextEditor(QMainWindow):
         if self.tab_widget.count() > 1:
             self.tab_widget.removeTab(index)
         else:
-        
             QMessageBox.information(self, "Info", "At least one editor tab must remain open.")
         self.update_status_bar()
 
@@ -218,17 +325,14 @@ class AITextEditor(QMainWindow):
             return
 
         if editor.file_path:
-        
             try:
                 with open(editor.file_path, 'w', encoding='utf-8') as f:
                     f.write(editor.toPlainText())
                 self.statusBar().showMessage(f"Saved: {editor.file_path}", 3000)
-    
                 self.tab_widget.setTabText(self.tab_widget.currentIndex(), os.path.basename(editor.file_path))
             except Exception as e:
                 QMessageBox.critical(self, "Save Error", f"Could not save file: {str(e)}")
         else:
-        
             self.save_as()
 
     def save_as(self):
@@ -241,17 +345,17 @@ class AITextEditor(QMainWindow):
         )
         if file_path:
             editor.file_path = file_path
+            editor.highlighter = SyntaxHighlighter(editor.document(), self.get_language_from_file(file_path))
             self.save_current_file()
 
     def update_status_bar(self):
         editor = self.get_current_editor()
         if editor and editor.file_path:
-            mode = "INSERT"
-            self.statusBar().showMessage(f"{editor.file_path} | Mode: {mode} | Lines: {len(editor.toPlainText().splitlines())}")
+            mode = "NORMAL"
+            self.statusBar().showMessage(f"{editor.file_path} | {mode} | Ln {len(editor.toPlainText().splitlines())}")
         else:
-            self.statusBar().showMessage("No file open | Mode: INSERT")
+            self.statusBar().showMessage("No file open | NORMAL")
 
-    # --- AI Chat ---
     def send_message(self):
         message = self.chat_input.text().strip()
         if not message:
@@ -268,7 +372,6 @@ class AITextEditor(QMainWindow):
             editor = self.get_current_editor()
             code = editor.toPlainText() if editor else ""
 
-            # Include code context if available
             full_prompt = f"Current file content:\n```\n{code}\n```\n\nUser request:\n{message}"
 
             payload = {
@@ -292,13 +395,8 @@ class AITextEditor(QMainWindow):
         except requests.exceptions.RequestException as e:
             return f"Error: {str(e)}"
 
-
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = AITextEditor()
     window.show()
     sys.exit(app.exec_())
-
-
-
-print("Hello prachi")
